@@ -1,0 +1,113 @@
+# Builds every model in models.txt from its pinned sources and publishes them
+# as a release. Run by hand (Actions -> release -> Run workflow) and only that
+# way: release assets are never uploaded from a workstation, so each one can be
+# traced to the commit and run that built it.
+#
+# On the project's own runner, which has the vendor toolchain ($SVP_TOOLCHAIN,
+# HiSilicon's SVP_PC.rar): it may not be published (scripts/sdk.sh). The runner
+# is registered for one job at a time (--ephemeral), by whoever runs the
+# release, and no workflow here runs on a pull request.
+#
+# One release is one chip's models, with the same file names: the CV610's
+# (which the CV613 runs too) are tagged cv610-vN, the CV608's cv608-vN.
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to create (e.g. cv610-v1, or cv608-v1). Must not exist yet.
+        required: true
+      target:
+        description: The chip the models are for (scripts/target.sh)
+        type: choice
+        options: [cv610, cv608]
+        default: cv610
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: [self-hosted, svpnpu]
+    timeout-minutes: 240
+    env:
+      TARGET: ${{ inputs.target }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # A tag says which chip it is for, so a release for one is never taken
+      # for the other's (the firmware picks it by name).
+      - name: Tag
+        run: |
+          # The whole tag: the previous-release lookup below knows <chip>-vN
+          # only, so a cv610-v3-test would publish and never be found again.
+          prefix=$TARGET-
+          if ! [[ $TAG =~ ^${prefix}v[0-9]+$ ]]; then
+            echo "::error::$TARGET releases are tagged ${prefix}vN, not $TAG"
+            exit 1
+          fi
+
+      - name: Export dependencies
+        run: |
+          uv venv -q --clear --python 3.11 "$RUNNER_TEMP/venv"
+          uv pip install -q --python "$RUNNER_TEMP/venv/bin/python" \
+            --index-strategy unsafe-best-match -r requirements-export.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: |
+          bash scripts/build.sh "$SVP_TOOLCHAIN" out
+
+      # A detector built byte for byte as in the last release keeps its
+      # operating points (reuse_points.sh): measuring them again is an hour of
+      # simulating COCO val2017 for the same numbers.
+      - name: Operating points
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prefix=$TARGET-
+          prev=$(gh release list --limit 100 --json tagName --jq '.[].tagName' |
+            grep -E "^${prefix}v[0-9]+$" | sort -V | tail -1 || true)
+          bash scripts/reuse_points.sh out "$prev"
+          if [ -s out/points.todo ]; then
+            bash scripts/fetch.sh coco.txt .cache/coco
+            unzip -qo -d coco .cache/coco/val2017.zip
+            unzip -qo -d coco .cache/coco/annotations_trainval2017.zip annotations/instances_val2017.json
+          fi
+          bash scripts/points.sh out coco/val2017 coco/annotations/instances_val2017.json 24
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            if [ "$TARGET" = cv608 ]; then
+              echo "For the Hi3516CV608's NPU, ATC from SVP_NNN_PC V5.0.2.3."
+            else
+              echo "For the Hi3516CV610's and CV613's NPU, ATC from SVP_NNN_PC V5.0.2.3."
+            fi
+            echo
+            echo "Built by run ${{ github.run_id }} from ${{ github.sha }}."
+            echo
+            echo "int8 (offline simulator) against FP32 on the eval images:"
+            echo
+            cat out/eval.md
+            echo
+            echo "The licence-plate models, int8 (offline simulator) against FP32 on"
+            echo "synthetic plates:"
+            echo
+            cat out/lpr_eval.md
+            echo
+            echo "What each preset of majestic's object detection gets from these models"
+            echo "(\`<model>.json\`, installed beside the model), int8 on COCO val2017:"
+            echo
+            cat out/points.md
+          } > notes.md
+          gh release create "$TAG" --target "${{ github.sha }}" --title "$TAG" \
+            --notes-file notes.md $(ls out/*.om | grep -v _original) out/lpr_dec.bin out/yolov8n.json out/pvdn.json out/lpr_spotter.json out/lpr_recognizer.json out/SHA256SUMS out/eval.md out/lpr_eval.md out/points.md
