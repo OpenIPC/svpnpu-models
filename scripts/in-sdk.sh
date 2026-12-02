@@ -6,4 +6,5 @@ src=$(cd "$(dirname "$0")/.." && pwd)
 . "$src/scripts/target.sh"
 out=$1; shift
 exec docker run --rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp -e TARGET -e SOC -w /tmp \
+	${OMP_NUM_THREADS:+-e OMP_NUM_THREADS} \
 	-v "$src:/src:ro" -v "$out:/out" ${IMAGES:+-v "$IMAGES:/images:ro"} "$IMAGE" "$@"

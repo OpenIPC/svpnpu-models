@@ -23,6 +23,11 @@ grep -v '^#' "$src/models.txt" | while read -r name _ h w _ groups; do
 	IMAGES=$(readlink -f "$2"); export IMAGES
 	rm -f "$out/dets/$name".*
 	export name h w jobs out src
+	# One thread a shard. The simulator starts a thread pool per process
+	# (89 threads), so 24 shards on 32 cores ran ~2,100 threads and took
+	# ~100 s a picture each; with one, a shard runs at its solo speed
+	# (~6 s), 8 shards x 10 pictures in 58 s against 373 s.
+	export OMP_NUM_THREADS=1
 	seq 0 $((jobs - 1)) | xargs -P "$jobs" -I{} bash -c 'set -o pipefail
 		bash "$src/scripts/in-sdk.sh" "$out" python3 /src/scripts/render.py /images "$h" "$w" {} "$jobs" < /dev/null |
 		bash "$src/scripts/in-sim.sh" "$out" python3 -W ignore /src/scripts/sim.py dets "$name" "$h" "$w" "/out/dets/$name.{}"' \
