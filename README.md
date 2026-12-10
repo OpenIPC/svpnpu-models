@@ -44,13 +44,19 @@ correlation against FP32 0.83); with the rows reversed, 0.99.
 
 | file | input | what |
 |---|---|---|
-| `lpr_spotter.om` | 416x256 NV12 | finds plates as oriented boxes (stride 8 and 16) |
-| `lpr_stn.om` | 130x70, packed | the 20 control points that straighten a plate |
-| `lpr_rec.om` | 128x64, packed | the recognizer's features and their attention projection |
-| `lpr_dec.bin` | | the attention decoder, float32, run on the CPU |
+| `lpr-world-v2.json` | | the model's manifest: its name, its files, the alphabet, each country's plate formats and the countries' codes |
+| `lpr-spotter-v13b.om` | 416x256 NV12 | finds plates as oriented boxes (stride 8 and 16) |
+| `lpr-world-v2-stn.om` | 130x70, packed | the 20 control points that straighten a plate |
+| `lpr-world-v2-rec.om` | 128x64, packed | the recognizer's features and their attention projection |
+| `lpr-world-v2-dec.bin` | | the attention decoder, float32, run on the CPU |
+| `lpr-world-v2-region.bin` | | the country head: which country a plate is from, float32, on the CPU |
 
 For majestic's licence-plate reading (its `lpr` settings). The networks are
-sgsnpu-models' (`lpr-onnx-v1.tar.gz` in `sources.txt`), which describes them:
+sgsnpu-models' (`lpr-world-v2-onnx.tar.gz` in `sources.txt`), which describes them
+(from v2, one model for several countries' plates, which also says a plate's
+country; a model is a set of files named after it, and majestic reads its
+manifest, `lpr-world-v2.json`, and the files that names; v1 shipped one
+Russian model under fixed names, `lpr_rec.om` and the rest):
 a recognizer that does not run on an NPU whole comes as three parts, with the
 spline, the sampling and the decoder run by majestic on the CPU
 (`scripts/lpr.py` is the same arithmetic in numpy). The packed inputs are the
@@ -59,7 +65,7 @@ three bytes a pixel majestic makes, passed through as they are
 take their weights through `Identity` nodes), so `scripts/lpr.sh` runs
 onnxsim on all three first; the graph computes the same.
 
-On the CV608, the three take 42.7 ms of NPU a plate (spotter, STN and
+On the CV608, v1's three took 42.7 ms of NPU a plate (spotter, STN and
 recognizer: 19.8, 0.6 and 20.2 ms). `lpr_eval.md` in a release is int8
 against FP32 on synthetic plates; on the CV608's build, the spotter finds
 188 of the 194 plates FP32 finds, and the recognizer reads the same text on
