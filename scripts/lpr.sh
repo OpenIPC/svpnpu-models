@@ -1,7 +1,11 @@
 #!/bin/bash
 # lpr.sh <out> <cache>: the three licence-plate models majestic reads plates
-# with (lpr_spotter, lpr_stn, lpr_rec) and the decoder it runs on the CPU
-# (lpr_dec.bin), from lpr-onnx in sources.txt; called by build.sh.
+# with (spotter, STN, recognizer), the decoder it runs on the CPU, the country
+# head and the manifest majestic reads the model by (alphabet, plate formats,
+# countries, and the set's files), from the lpr-*-onnx sources in sources.txt;
+# called by build.sh. The set is named after its model -- lpr-world-v2.json,
+# lpr-world-v2-rec.om, lpr-spotter-v13b.om, ... (lpr_set.py) -- and built
+# under working names (lpr_rec.om, ...) in between.
 #
 # They are calibrated on synthetic plates pasted into COCO128 pictures
 # (lpr_cal.py), not on photographs of real ones, and checked against FP32 on a
@@ -9,8 +13,8 @@
 set -euo pipefail
 src=$(cd "$(dirname "$0")/.." && pwd)
 out=$1 cache=$2
-tar -xzf "$cache/lpr-onnx-v1.tar.gz" -C "$out/onnx"
-mv -f "$out/onnx/lpr_dec.bin" "$out/lpr_dec.bin"
+tar -xzf "$cache/lpr-world-v2-onnx.tar.gz" -C "$out/onnx"
+python3 "$src/scripts/lpr_set.py" in "$out"
 # atc cannot take a convolution whose weights come through an Identity node
 # (the recognizer's do: "FoldOfflineInput2Bias ... failed"); folding them away
 # changes no arithmetic.
@@ -33,3 +37,4 @@ sim lpr_stn /out/lpr/eval/stn /out/raw/lpr/stn
 python3 "$src/scripts/lpr_eval.py" rects "$out"
 sim lpr_rec /out/lpr/eval/rec_q /out/raw/lpr/rec
 python3 "$src/scripts/lpr_eval.py" report "$out"
+python3 "$src/scripts/lpr_set.py" out "$out" .om

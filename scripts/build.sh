@@ -40,4 +40,4 @@ done
 bash "$src/scripts/lpr.sh" "$out" "$cache"
 
 python3 "$src/scripts/eval.py" "$out"
-cd "$out" && sha256sum $(ls ./*.om | grep -v _original) ./lpr_dec.bin | sed 's# \./# #' > SHA256SUMS && cat SHA256SUMS
+cd "$out" && sha256sum $(ls ./*.om | grep -v _original) ./lpr-*.bin | sed 's# \./# #' > SHA256SUMS && cat SHA256SUMS
