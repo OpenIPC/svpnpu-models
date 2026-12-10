@@ -81,8 +81,8 @@ the five networks, on a CV608. Only the chip's file is published.
 
 ## What each model is: the `"model"` block
 
-Every model's `.json` (`lpr_spotter.json` and `lpr_recognizer.json` for the
-plate models) has a `"model"` block, as in sgsnpu-models, so a program can
+Every model's `.json` (`lpr-spotter-v13b.json`, and for the plate
+recognizer its manifest, `lpr-world-v2.json`) has a `"model"` block, as in sgsnpu-models, so a program can
 handle the model's results knowing only that block:
 
 ```json
